@@ -1,11 +1,12 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
+import logging
+import socket
 
-from __future__ import absolute_import
 from .socket import RawSocket
 
+logger = logging.getLogger(__name__)
 
-class RawServer(object):
+
+class RawServer:
     """A **Blocking** base server implementation of a server on top of the RawSocket.
     It waits for data, encapsulate the data in the RequestHandlerClass provided and blocks until the RequestHandlerClass run() function finishes.
 
@@ -15,6 +16,10 @@ class RawServer(object):
            -> loop
     """
 
+    socket_class = RawSocket
+    poll_interval = 0.5
+    """:description: Longest time, in seconds, :meth:`spin` takes to notice :meth:`stop` when no packet arrives"""
+
     def __init__(self, interface, protocol, RequestHandlerClass):
         """
 
@@ -23,28 +28,63 @@ class RawServer(object):
         :param protocol: Ethernet II protocol, RawSocket [1536-65535]
         :type protocol: int
         :param RequestHandlerClass: The class that will handle the requests
-        :type RequestHandlerClass: RawServerCallback
+        :type RequestHandlerClass: RawRequestHandler
         """
         self.RequestHandlerClass = RequestHandlerClass
-        self.socket = RawSocket(interface, protocol)
+        self.socket = self.socket_class(interface, protocol)
         self.recv = self.socket.recv
         self.running = False
 
     def spin_once(self):
         """Handles the next message"""
-        packet = self.recv()
-        handler = self.RequestHandlerClass(packet, self)
-        self.handle_handler(handler)
+        self._dispatch(self.recv())
+
+    def _dispatch(self, packet):
+        self.handle_handler(self.RequestHandlerClass(packet, self))
+
+    def _poll(self):
+        """Next packet, or None if there is none yet"""
+        sock = self.socket.sock
+        if sock.gettimeout() is not None:
+            return self.recv()
+        sock.settimeout(self.poll_interval)
+        try:
+            return self.recv()
+        except socket.timeout:
+            return None
+        finally:
+            # Handlers may use the socket too, don't leave them our timeout.
+            if sock.fileno() != -1:
+                sock.settimeout(None)
 
     def handle_handler(self, handler):
         """Manage the handler, can be overwritten"""
         handler.run()
 
     def spin(self):
-        """Loops until self.running becomes False (from a Request Handler or another thread/coroutine)"""
+        """Loops until :meth:`stop` is called (from a Request Handler or another thread/coroutine)"""
         self.running = True
-        while self.running:
-            self.spin_once()
+        try:
+            while self.running:
+                try:
+                    packet = self._poll()
+                except OSError:
+                    if self.running:
+                        raise
+                    break
+                if packet is not None:
+                    self._dispatch(packet)
+        finally:
+            self.running = False
+
+    def stop(self):
+        """Ask :meth:`spin` to return"""
+        self.running = False
+
+    def close(self):
+        """Stop the server and close its socket"""
+        self.stop()
+        self.socket.close()
 
 
 class RawServerCallback(RawServer):
@@ -63,21 +103,24 @@ class RawServerCallback(RawServer):
         :param protocol: Ethernet II protocol, RawSocket [1536-65535]
         :type protocol: int
         :param RequestHandlerClass: The class that will handle the requests
-        :type RequestHandlerClass: RawServerCallback
+        :type RequestHandlerClass: RawRequestHandler
         :param callback: callback to be used.
         :type callback: function
         """
         self.callback = callback
-        RawServer.__init__(self, interface, protocol, RequestHandlerClass)
+        super().__init__(interface, protocol, RequestHandlerClass)
 
     def handle_handler(self, handler):
         """
-        Overwritten: Calls callback(handler, self) instead.
+        Overwritten: Calls callback(handler, self) instead. Exceptions are logged.
         """
-        self.callback(handler, self)
+        try:
+            self.callback(handler, self)
+        except Exception:
+            logger.exception("Error in the server callback")
 
 
-class RawRequestHandler(object):
+class RawRequestHandler:
     """The class that handles the request.
     It has access to the packet and the server data.
     """
@@ -103,7 +146,7 @@ class RawRequestHandler(object):
         pass
 
     def run(self):
-        """Run the request handling process:
+        """Run the request handling process. Exceptions are logged:
 
         try:
             * self.setup()
@@ -112,9 +155,10 @@ class RawRequestHandler(object):
             * self.finish()
         """
         try:
-            self.setup()
-            self.handle()
-        except Exception as e:
-            print(e)
-        finally:
-            self.finish()
+            try:
+                self.setup()
+                self.handle()
+            finally:
+                self.finish()
+        except Exception:
+            logger.exception("Error in %s", type(self).__name__)

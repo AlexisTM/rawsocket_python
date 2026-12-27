@@ -1,4 +1,8 @@
 #!/usr/bin/env python
+from gevent import monkey
+
+monkey.patch_all()  # makes time.sleep cooperative in the handlers
+
 import argparse
 import time
 import sys

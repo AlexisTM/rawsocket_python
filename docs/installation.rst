@@ -1,28 +1,22 @@
 Installation
 =======================================
-.. code-block:: bash
-   :caption: installation
-   :name: installation
-    # using pypi
-    sudo -H python -m pip install rawsocketpy
 
-    # for development
+.. code-block:: bash
+
     git clone https://github.com/AlexisTM/rawsocket_python
     cd rawsocket_python
-    sudo python pip . -e
+    sudo python -m pip install .
 
-    # manually
-    git clone https://github.com/AlexisTM/rawsocket_python
-    sudo python setup.py install
+    # for development
+    sudo python -m pip install -e .
 
 
-`gevent` is an optional dependency that allow concurrency for the RawServer. 
+`gevent` is an optional dependency that allows concurrency for the RawServer.
 
-You can install it using: 
+You can install it using:
 
 .. code-block:: bash
-   :caption: installation
-   :name: installation
 
-   sudo -H python -m pip install gevent
+   sudo python -m pip install ".[gevent]"
 
+On Windows, `Npcap <https://npcap.com>`_ has to be installed too.
