@@ -1,7 +1,3 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-
-from __future__ import absolute_import
 import socket
 import struct
 import sys
@@ -25,34 +21,19 @@ if sys.platform == "win32":
 else:
     import fcntl
 
-    if sys.version_info >= (3, 0):
+    SIOCGIFHWADDR = 0x8927
 
-        def get_hw(ifname):
-            """Returns a bytearray containing the MAC address of the interface.
+    def get_hw(ifname):
+        """Returns the MAC address of the interface.
 
-            :param ifname: Interface name such as ``wlp2s0``
-            :type ifname: str
-            :rtype: str
-            :rtype: bytearray
-            """
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            info = fcntl.ioctl(
-                s.fileno(), 0x8927, struct.pack("256s", bytearray(ifname[:15], "utf-8"))
-            )
-            return info[18:24]
-
-    else:
-
-        def get_hw(ifname):
-            """Returns a unicode string containing the MAC address of the interface.
-
-            :param ifname: Interface name such as ``wlp2s0``
-            :type ifname: str
-            :rtype: str
-            """
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            info = fcntl.ioctl(s.fileno(), 0x8927, struct.pack("256s", ifname[:15]))
-            return info[18:24]
+        :param ifname: Interface name such as ``wlp2s0``
+        :type ifname: str
+        :rtype: bytes
+        """
+        request = struct.pack("256s", ifname[:15].encode("utf-8"))
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            info = fcntl.ioctl(s.fileno(), SIOCGIFHWADDR, request)
+        return info[18:24]
 
 
 def to_str(data, separator=":"):
@@ -64,9 +45,9 @@ def to_str(data, separator=":"):
     :type separator: str
 
     >>> to_str(bytes([1,16,5]))
-    "01:0F:05"
+    '01:10:05'
     >>> to_str(bytes([1,16,5]), separator="")
-    "010F05"
+    '011005'
     """
     if type(data) is str:
         return separator.join(["{:02x}".format(ord(c)) for c in data])
@@ -86,43 +67,35 @@ def protocol_to_ethertype(protocol):
     return chr((protocol & 0xFF00) >> 8) + chr(protocol & 0x00FF)
 
 
-if sys.version_info >= (3, 0):
+def to_bytes(*data):
+    """Flatten the arrays and Converts data to a bytearray
 
-    def to_bytes(*data):
-        """Flatten the arrays and Converts data to a bytearray
+    :param data: The data to be converted
+    :type data: [int, bytes, bytearray, memoryview, str, [int], [bytes], [bytearray], [str]]
+    :rtype: bytearray
+    :raises TypeError: if a type is not supported
 
-        :param data: The data to be converted
-        :type data: [int, bytes, bytearray, str, [int], [bytes], [bytearray], [str]]
-        :rtype: bytearray
-
-        >>> to_bytes("123")
-        b'123'
-        >>> to_bytes(1, 2, 3)
-        b'\\x01\\x02\\x03'
-        >>> to_bytes("\\xff", "\\x01\\x02")
-        b'\\xff\\x01\\x02'
-        >>> to_bytes(1, 2, 3, [4,5,6])
-        b'\\x01\\x02\\x03\\x04\\x05\\x06'
-        >>> to_bytes(bytes([1,3,4]), bytearray([6,7,8]), "\\xff")
-        b'\\x01\\x03\\x04\\x06\\x07\\x08\\xff'
-        """
-        result = bytearray()
-        for d in data:
-            if type(d) in [tuple, list]:
-                baa = map(to_bytes, d)
-                for ba in baa:
-                    result += ba
-            if type(d) is int:
-                result.extend(bytearray([d]))
-            elif type(d) is str:
-                result.extend(bytearray(map(ord, d)))
-            elif type(d) is bytearray:
-                result.extend(d)
-            elif type(d) is bytes:
-                result += d
-        return result
-
-else:
-
-    def to_bytes(*data):
-        return bytes("".join(map(str, data)))
+    >>> to_bytes("123")
+    bytearray(b'123')
+    >>> to_bytes(1, 2, 3)
+    bytearray(b'\\x01\\x02\\x03')
+    >>> to_bytes("\\xff", "\\x01\\x02")
+    bytearray(b'\\xff\\x01\\x02')
+    >>> to_bytes(1, 2, 3, [4,5,6])
+    bytearray(b'\\x01\\x02\\x03\\x04\\x05\\x06')
+    >>> to_bytes(bytes([1,3,4]), bytearray([6,7,8]), "\\xff")
+    bytearray(b'\\x01\\x03\\x04\\x06\\x07\\x08\\xff')
+    """
+    result = bytearray()
+    for d in data:
+        if isinstance(d, (tuple, list)):
+            result += to_bytes(*d)
+        elif isinstance(d, int) and not isinstance(d, bool):
+            result.append(d)
+        elif isinstance(d, str):
+            result += d.encode("latin-1")
+        elif isinstance(d, (bytes, bytearray, memoryview)):
+            result += bytes(d)
+        else:
+            raise TypeError(f"Cannot convert {type(d).__name__} to bytes")
+    return result

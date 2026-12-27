@@ -6,11 +6,11 @@ Raw socket is a layer 2 python library for communication using the MAC addresses
 
 This allows you to create a custom made Ethernet/WiFi communication system which is **not** using IP nor TCP/UDP or to debug custom frames such as SERCOS III, Profibus, ARP, PTP, ...
 
-Python versions tested:
+Python versions tested (Python 2 users: stay on 0.4.0):
 
-- [x] 2.7.x
-- [x] 3.5.x
-- [x] 3.8.x
+- [x] 3.9
+- [x] 3.12
+- [x] 3.13
 
 OSes:
 
@@ -19,8 +19,12 @@ OSes:
 - [x] Linux 18.04
 - [x] Linux 20.04
 
+Experimental:
+
+- [ ] Windows - Through [Npcap](https://npcap.com), which has to be installed. Use the interface name shown by `ipconfig`, such as `Ethernet`.
+
 Not working on:
-- [ ] Windows 10 - Due to Raw socket limitation
+
 - [ ] Mac OSX - Due to implementation (can likely be made working)
 
 **Pros:**
@@ -45,13 +49,12 @@ Not working on:
 ## Installation
 
 ```bash
-# Soon
-sudo -H pip install rawsocketpy
-
-# for now:
 git clone https://github.com/AlexisTM/rawsocket_python
 cd rawsocket_python
-sudo python setup.py install
+sudo python -m pip install .
+
+# with the asynchronous servers
+sudo python -m pip install ".[gevent]"
 ```
 
 ## Fast testing
@@ -63,7 +66,7 @@ sudo python -c "from rawsocketpy import RawSocket
 sock = RawSocket('wlp2s0', 0xEEFA)
 while True: print(sock.recv())"
 
-# 12:34:56:78:9A:BC == 0xEEFA => FF:FF:FF:FF:FF:FF - OK:
+# 12:34:56:78:9a:bc == 0xeefa => ff:ff:ff:ff:ff:ff - OK:
 # Boo
 ```
 
@@ -90,7 +93,7 @@ from rawsocketpy import RawSocket
 # You can use whatever you want but using a already use type can have unexpected behaviour.
 sock = RawSocket("wlp2s0", 0xEEFA)
 sock.send("some data") # Broadcast "some data" with an ethertype of 0xEEFA
-sock.send("personal data", dest="\xAA\xBB\xCC\xDD\xEE\xFF") # Send "personal data to \xAA\xBB\xCC\xDD\xEE\xFF with an ether type of 0xEEFA
+sock.send("personal data", dest="\xAA\xBB\xCC\xDD\xEE\xFF") # Send "personal data" to \xAA\xBB\xCC\xDD\xEE\xFF with an ether type of 0xEEFA
 sock.send("other data", ethertype="\xEE\xFF") # Broadcast "other data" with an ether type of 0xEEFF
 ```
 
@@ -105,22 +108,21 @@ sock = RawSocket("wlp2s0", 0xEEFA)
 packet = sock.recv()
 # The type of packet is RawPacket() which allows pretty printing and unmarshal the raw data.
 
-# If you are using Python2, all data is encoded as unicode strings "\x01.." while Python3 uses bytearray.
-
 print(packet) # Pretty print
-packet.dest   # string "\xFF\xFF\xFF\xFF\xFF\xFF" or bytearray(b"\xFF\xFF\xFF\xFF\xFF\xFF")
-packet.src    # string "\x12\x12\x12\x12\x12\x13" or bytearray(b"\x12\x12\x12\x12\x12\x13")
-packet.type   # string "\xEE\xFA" or bytearray([b"\xEE\xFA"]
-packegt.data  # string "some data" or bytearray(b"some data"]
+packet.dest   # b"\xFF\xFF\xFF\xFF\xFF\xFF"
+packet.src    # b"\x12\x12\x12\x12\x12\x13"
+packet.type   # b"\xEE\xFA"
+packet.data   # b"some data"
 
-print(to_str(packet.dest))     # Human readable MAC:  FF:FF:FF:FF:FF:FF
-print(to_str(packet.type, "")) # Human readable type: EEFA
+print(to_str(packet.dest))     # Human readable MAC:  ff:ff:ff:ff:ff:ff
+print(to_str(packet.type, "")) # Human readable type: eefa
 ```
 
 ## Stateless blocking Server
 
 ```python
-from rawsocketpy import RawServer
+from rawsocketpy import RawServer, RawRequestHandler
+import time
 
 class LongTaskTest(RawRequestHandler):
     def handle(self):
@@ -143,9 +145,14 @@ if __name__ == '__main__':
 
 ## Stateful Asynchronous server
 
-Available **only** if **gevent** is installed.
+Available **only** if **gevent** is installed. Importing `rawsocketpy` does not monkey patch anything (it did up to 0.4.0): do it yourself if your handlers block.
+
+Call `server.stop()` from a handler or another thread to make `spin()` return.
 
 ```python
+from gevent import monkey
+monkey.patch_all() # makes time.sleep cooperative in the handlers
+
 from rawsocketpy import RawRequestHandler, RawAsyncServerCallback
 import time
 
@@ -179,7 +186,7 @@ if __name__ == '__main__':
 
 You are free to contribue, the following capabilities are welcome:
 
-- Windows compatibility (even possible?)
+- Testing on Windows
 - MacOS compatibility
 - More Python versions and OS tests
 - Bring a major refactor ;)

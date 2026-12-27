@@ -61,3 +61,5 @@ If the handle/setup fails, the ``finish`` function will be executed.
 
     if __name__ == '__main__':
         main()
+
+Call ``server.stop()`` from a handler or another thread to make ``spin()`` return, and ``server.close()`` to release the socket. Exceptions raised by a handler or a callback are logged through the ``rawsocketpy.server`` logger and do not stop the server.

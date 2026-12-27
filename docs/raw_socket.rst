@@ -18,7 +18,7 @@ You can use the library with a low level socket, where you handle to send and re
 
     sock.send("some data") # Broadcast "some data" with an ethertype of 0xEEFA
 
-    sock.send("personal data", dest="\xAA\xBB\xCC\xDD\xEE\xFF") # Send "personal data to \xAA\xBB\xCC\xDD\xEE\xFF with an ether type of 0xEEFA
+    sock.send("personal data", dest="\xAA\xBB\xCC\xDD\xEE\xFF") # Send "personal data" to \xAA\xBB\xCC\xDD\xEE\xFF with an ether type of 0xEEFA
 
     sock.send("other data", ethertype="\xEE\xFF") # Broadcast "other data" with an ether type of 0xEEFF
 
@@ -33,13 +33,11 @@ You can use the library with a low level socket, where you handle to send and re
     packet = sock.recv()
     # The type of packet is RawPacket() which allows pretty printing and unmarshal the raw data.
 
-    # If you are using Python2, all data is encoded as unicode strings "\x01.." while Python3 uses bytearray.
-
     print(packet) # Pretty print
-    packet.dest   # string "\xFF\xFF\xFF\xFF\xFF\xFF" or bytearray(b"\xFF\xFF\xFF\xFF\xFF\xFF")
-    packet.src    # string "\x12\x12\x12\x12\x12\x13" or bytearray(b"\x12\x12\x12\x12\x12\x13")
-    packet.type   # string "\xEE\xFA" or bytearray([b"\xEE\xFA"]
-    packegt.data  # string "some data" or bytearray(b"some data"]
+    packet.dest   # b"\xFF\xFF\xFF\xFF\xFF\xFF"
+    packet.src    # b"\x12\x12\x12\x12\x12\x13"
+    packet.type   # b"\xEE\xFA"
+    packet.data   # b"some data"
 
-    print(to_str(packet.dest))     # Human readable MAC:  FF:FF:FF:FF:FF:FF
-    print(to_str(packet.type, "")) # Human readable type: EEFA
+    print(to_str(packet.dest))     # Human readable MAC:  ff:ff:ff:ff:ff:ff
+    print(to_str(packet.type, "")) # Human readable type: eefa
